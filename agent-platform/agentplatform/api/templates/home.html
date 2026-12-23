@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block body %}
+<p>Kill switch : {% if kill_switch %}<span class="badge danger">ACTIF</span>{% else %}<span class="badge ok">inactif</span>{% endif %}
+<form class="inline" method="post" action="/ui/kill-switch"><input type="hidden" name="active" value="{{ '0' if kill_switch else '1' }}">
+<button>{{ 'Lever le kill switch' if kill_switch else 'Activer le kill switch' }}</button></form>
+<form class="inline" method="post" action="/ui/run"><button>Faire travailler les agents</button></form></p>
+
+<h2>Approbations en attente ({{ approvals|length }})</h2>
+<table><tr><th>Porte</th><th>Risque</th><th>Résumé</th><th>Empreinte</th><th>Décision</th></tr>
+{% for a in approvals %}<tr><td>{{ a.gate }}</td><td><span class="badge {{ 'danger' if a.risk=='R4' else '' }}">{{ a.risk }}</span></td>
+<td>{{ a.summary }}{% if a.mission_id %} — <a href="/ui/missions/{{ a.mission_id }}">mission</a>{% endif %}
+<details><summary>contenu exact soumis</summary><pre>{{ a.subject | tojson(indent=2) }}</pre></details></td>
+<td><code>{{ a.subject_hash[:16] }}…</code></td><td>
+{% if a.first_approved_at %}<form class="inline" method="post" action="/ui/approvals/{{ a.id }}"><input type="hidden" name="action" value="confirm"><button>Confirmer (2ᵉ validation)</button></form>
+{% else %}<form class="inline" method="post" action="/ui/approvals/{{ a.id }}"><input type="hidden" name="action" value="approve"><button>Approuver</button></form>{% endif %}
+<form class="inline" method="post" action="/ui/approvals/{{ a.id }}"><input type="hidden" name="action" value="reject"><input name="comment" placeholder="motif"><button>Rejeter</button></form>
+</td></tr>{% endfor %}</table>
+
+<h2>Missions</h2>
+<table><tr><th>Titre</th><th>Statut</th><th>Étape</th><th>Créée</th></tr>
+{% for m in missions %}<tr><td><a href="/ui/missions/{{ m.id }}">{{ m.title }}</a></td><td>{{ m.status }}</td><td>{{ m.stage }}</td><td>{{ m.created_at }}</td></tr>{% endfor %}</table>
+<form method="post" action="/ui/missions"><fieldset><legend>Nouvelle mission</legend>
+<p><input name="title" placeholder="Titre" required size="60"></p><p><textarea name="brief" rows="3" cols="80" placeholder="Brief" required></textarea></p>
+<p><textarea name="urls" rows="2" cols="80" placeholder="URLs sources (une par ligne)"></textarea></p>
+<p>{% for d in ['report','email','content'] %}<label><input type="checkbox" name="deliverables" value="{{ d }}" {{ 'checked' if d=='report' }}> {{ d }}</label> {% endfor %}</p>
+<button>Créer</button></fieldset></form>
+
+<h2>Agents</h2><table><tr><th>Code</th><th>Nom</th><th>État</th></tr>
+{% for a in agents %}<tr><td>{{ a.code }}</td><td>{{ a.name }}</td><td>{% if a.suspended_at %}<span class="badge danger">suspendu ({{ a.suspended_by }})</span>{% else %}<span class="badge ok">actif</span>{% endif %}</td></tr>{% endfor %}</table>
+
+<h2>Sécurité (A8)</h2><h3>Mesures actives</h3><table><tr><th>Mesure</th><th>Cible</th><th>Gravité</th><th>Motif</th></tr>
+{% for c in containments %}<tr><td>{{ c.measure }}</td><td>{{ c.target }}</td><td>{{ c.severity }}</td><td>{{ c.reason }}</td></tr>{% endfor %}</table>
+<h3>Derniers événements</h3><table><tr><th>Règle</th><th>Gravité</th><th>Agent</th><th>Détail</th></tr>
+{% for e in events %}<tr><td>{{ e.rule }}</td><td>{{ e.severity }}</td><td>{{ e.agent or e.detected_by }}</td><td><code>{{ e.evidence | tojson }}</code></td></tr>{% endfor %}</table>
+{% endblock %}

@@ -1,0 +1,79 @@
+# Agent Platform — plateforme multi-agents semi-autonome (8 agents)
+
+Implémentation de `docs/architecture.md` v0.2. Les agents collaborent seuls à l'intérieur de la plateforme ;
+**toute action externe exige l'approbation explicite du propriétaire** (portes G1–G4, GX).
+
+| Code | Agent | Fait | Ne peut pas |
+|---|---|---|---|
+| M1 | Manager / Orchestrateur | plan, répartition, approbations, rapport final | agir à l'extérieur |
+| A2 | Research | lecture web limitée aux domaines approuvés (G1), sources citées | écrire à l'extérieur |
+| A3 | Analysis | calculs en bac à sable **sans réseau** | accéder au web |
+| A4 | Writing | rapports, brouillons d'e-mails | envoyer |
+| A5 | Validation | contrôle indépendant (citations, chiffres recalculés, secrets, injections) | modifier les livrables |
+| A6 | Content Creator | posts, plans de présentation | publier |
+| A7 | Execution | **seul** à exécuter une action externe, avec jeton à usage unique lié à l'empreinte approuvée | agir sans G3/G4 |
+| A8 | Cybersecurity & Defense | surveillance, quarantaine, gel, suspension, kill switch | toute action offensive (R5) |
+
+## Démarrage local
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e . pytest
+export AP_OWNER_TOKEN='<long jeton secret>' AP_PLATFORM_SECRET='<autre secret>'
+agentplatform serve            # API + interface : http://127.0.0.1:8000
+agentplatform worker           # dans un 2e terminal : boucle des agents
+```
+
+Avec Docker (PostgreSQL 16) : définir `AP_DB_PASSWORD`, `AP_OWNER_TOKEN`, `AP_PLATFORM_SECRET`, puis `docker compose up --build`.
+
+## Cycle d'une mission
+
+1. `POST /api/v1/missions` → M1 produit le plan → **G1** (plan + domaines web autorisés).
+2. A2 → A3 → A4/A6 → A5 (transmissions contrôlées par la matrice de flux).
+3. Verdict A5 : `changes_requested` → reprise automatique (2 cycles max), sinon escalade ; `approved` → **G2**.
+4. Actions externes proposées par M1 → **G3** une par une ; R4 (public/irréversible) → double confirmation.
+5. A7 exécute, M1 rédige le rapport final.
+
+Exemple de `spec` :
+
+```json
+{"deliverables": ["report", "email", "content"],
+ "questions": ["Comment évoluent les ventes en ligne ?"],
+ "sources": {"urls": ["https://exemple.fr/etude"], "domains": ["insee.fr"]},
+ "documents": [{"title": "Note interne", "text": "..."}],
+ "data": {"ventes": [100, 120, 135, 160]},
+ "email": {"to": "direction@exemple.fr"},
+ "validation": {"required_sections": ["Conclusion"], "max_post_chars": 1300},
+ "external_actions": [{"integration": "local_outbox", "action": "deliver", "content_from": "email"}]}
+```
+
+## Configuration (`AP_*`)
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `AP_DATABASE_URL` | SQLite local | `postgresql+psycopg://…` en production |
+| `AP_OWNER_TOKEN` | — | authentification propriétaire (API, interface) |
+| `AP_PLATFORM_SECRET` | — | clé HMAC des jetons d'exécution |
+| `AP_LLM_PROVIDER` | `offline` | `offline`, `openai` (compatible), `anthropic` |
+| `AP_LLM_API_KEY` / `AP_LLM_MODEL` / `AP_LLM_BASE_URL` | — | fournisseur LLM |
+
+Sans clé LLM, les agents fonctionnent en mode **déterministe** (extraction, calculs, gabarits).
+
+## Intégrations
+
+`local_outbox` (active, écrit dans `var/outbox/`), `email_smtp` et `webhook` (désactivées).
+Nouvelle intégration : `POST /api/v1/integrations` puis `POST /api/v1/integrations/{code}/enable` → revue A8 automatique + approbation **GX**.
+
+## Tests
+
+```bash
+pytest                                                     # SQLite
+TEST_DATABASE_URL=postgresql+psycopg://… pytest            # PostgreSQL
+```
+
+## Limites connues
+
+- Les fournisseurs LLM `openai`/`anthropic` et les connecteurs SMTP/webhook sont écrits mais **non testés contre des services réels**.
+- Pas de moteur de recherche web : A2 lit les URL fournies et les documents joints.
+- Bac à sable : `unshare -rn` (Linux, espaces de noms utilisateur requis) ; refusé sinon.
+- Schéma créé par `create_all` (pas encore de migrations Alembic).

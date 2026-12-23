@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent-message.schema.json",
+  "type": "object",
+  "required": ["schema_version", "message_id", "type", "mission_id", "from", "to", "created_at", "trust", "payload"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "message_id": {"type": "string", "format": "uuid"},
+    "type": {"enum": ["task.assign", "task.handoff", "task.request", "task.progress", "task.result", "task.error", "task.question", "task.cancel", "approval.request", "approval.decided", "security.event", "security.containment"]},
+    "mission_id": {"type": "string", "format": "uuid"},
+    "task_id": {"type": ["string", "null"]},
+    "parent_task_id": {"type": ["string", "null"]},
+    "from": {"type": "string", "pattern": "^(M1|A[0-9]+|owner|core)$"},
+    "to": {"type": "string", "pattern": "^(M1|A[0-9]+|owner|core)$"},
+    "created_at": {"type": "string"},
+    "priority": {"enum": ["low", "normal", "high", "critical"]},
+    "attempt": {"type": "integer", "minimum": 0},
+    "max_attempts": {"type": "integer", "minimum": 1},
+    "timeout_s": {"type": "integer", "minimum": 1},
+    "idempotency_key": {"type": ["string", "null"]},
+    "trust": {"enum": ["internal", "external_untrusted"]},
+    "approval_id": {"type": ["string", "null"]},
+    "payload": {"type": "object"},
+    "result": {
+      "type": "object",
+      "properties": {
+        "status": {"enum": ["succeeded", "partial", "failed"]},
+        "summary": {"type": "string"},
+        "output_artifacts": {"type": "array", "items": {"type": "string"}},
+        "execution_ids": {"type": "array", "items": {"type": "string"}},
+        "sources": {"type": "array", "items": {"type": "string"}},
+        "confidence": {"enum": ["low", "medium", "high"]}
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["class", "code", "message"],
+      "properties": {
+        "class": {"enum": ["transient", "timeout", "validation", "dependency", "permanent", "policy_violation", "security"]},
+        "code": {"type": "string"},
+        "message": {"type": "string"},
+        "retryable": {"type": "boolean"}
+      }
+    }
+  },
+  "additionalProperties": false
+}

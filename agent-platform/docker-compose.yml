@@ -1,0 +1,36 @@
+# AP_OWNER_TOKEN and AP_PLATFORM_SECRET must come from your environment or a .env file (never committed).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: agentplatform
+      POSTGRES_USER: agentplatform
+      POSTGRES_PASSWORD: ${AP_DB_PASSWORD:?définir AP_DB_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentplatform"]
+      interval: 5s
+      retries: 10
+  api:
+    build: .
+    depends_on: {db: {condition: service_healthy}}
+    environment: &env
+      AP_DATABASE_URL: postgresql+psycopg://agentplatform:${AP_DB_PASSWORD}@db:5432/agentplatform
+      AP_OWNER_TOKEN: ${AP_OWNER_TOKEN:?définir AP_OWNER_TOKEN}
+      AP_PLATFORM_SECRET: ${AP_PLATFORM_SECRET:?définir AP_PLATFORM_SECRET}
+      AP_LLM_PROVIDER: ${AP_LLM_PROVIDER:-offline}
+      AP_LLM_API_KEY: ${AP_LLM_API_KEY:-}
+      AP_LLM_MODEL: ${AP_LLM_MODEL:-}
+    volumes: [apdata:/data]
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    build: .
+    command: ["agentplatform", "worker"]
+    depends_on: {db: {condition: service_healthy}}
+    environment: *env
+    volumes: [apdata:/data]
+    # unshare -rn needs user namespaces for the network-less sandbox
+    security_opt: ["seccomp=unconfined"]
+volumes:
+  pgdata: {}
+  apdata: {}

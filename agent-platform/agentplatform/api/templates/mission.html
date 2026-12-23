@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<h2>{{ m.title }} <span class="badge">{{ m.status }}</span> <span class="badge">{{ m.stage }}</span></h2><p>{{ m.brief }}</p>
+<h3>Tâches</h3><table><tr><th>Agent</th><th>Tâche</th><th>Statut</th><th>Tentatives</th><th>Résumé / erreur</th></tr>
+{% for t in m.tasks %}<tr><td>{{ t.assigned_agent }}</td><td>{{ t.title }}</td><td>{{ t.status }}</td><td>{{ t.attempt }}</td>
+<td>{{ (t.result or {}).get('summary','') }}{% if t.error %}<span class="badge danger">{{ t.error.class }}</span> {{ t.error.message }}{% endif %}</td></tr>{% endfor %}</table>
+<h3>Livrables et artefacts</h3><table><tr><th>Nom</th><th>Type</th><th>Agent</th><th>Confiance</th><th>sha256</th></tr>
+{% for a in m.artifacts %}<tr><td><a href="/ui/artifacts/{{ a.id }}">{{ a.name }} v{{ a.version }}</a></td><td>{{ a.kind }}</td><td>{{ a.produced_by }}</td>
+<td>{{ a.trust }}{% if a.quarantined %} <span class="badge danger">quarantaine</span>{% endif %}</td><td><code>{{ a.sha256[:12] }}</code></td></tr>{% endfor %}</table>
+<h3>Approbations</h3><table><tr><th>Porte</th><th>Résumé</th><th>Statut</th></tr>
+{% for a in m.approvals %}<tr><td>{{ a.gate }}</td><td>{{ a.summary }}</td><td>{{ a.status }}</td></tr>{% endfor %}</table>
+<h3>Actions externes</h3><table><tr><th>Intégration</th><th>Action</th><th>Risque</th><th>Statut</th></tr>
+{% for e in m.external_actions %}<tr><td>{{ e.integration }}</td><td>{{ e.action }}</td><td>{{ e.risk }}</td><td>{{ e.status }}</td></tr>{% endfor %}</table>
+{% endblock %}
