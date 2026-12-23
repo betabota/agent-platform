@@ -1,13 +1,36 @@
-{% extends "base.html" %}{% block body %}
-<h2>{{ m.title }} <span class="badge">{{ m.status }}</span> <span class="badge">{{ m.stage }}</span></h2><p>{{ m.brief }}</p>
-<h3>Tâches</h3><table><tr><th>Agent</th><th>Tâche</th><th>Statut</th><th>Tentatives</th><th>Résumé / erreur</th></tr>
-{% for t in m.tasks %}<tr><td>{{ t.assigned_agent }}</td><td>{{ t.title }}</td><td>{{ t.status }}</td><td>{{ t.attempt }}</td>
-<td>{{ (t.result or {}).get('summary','') }}{% if t.error %}<span class="badge danger">{{ t.error.class }}</span> {{ t.error.message }}{% endif %}</td></tr>{% endfor %}</table>
-<h3>Livrables et artefacts</h3><table><tr><th>Nom</th><th>Type</th><th>Agent</th><th>Confiance</th><th>sha256</th></tr>
+{% extends "base.html" %}{% from "_approval.html" import approval %}{% block body %}
+{% set here = '/ui/missions/' ~ m.id %}
+<div class="card"><h2>{{ m.title }}</h2>
+<p><span class="badge {{ 'ok' if m.status=='completed' else 'danger' if m.status in ('failed','cancelled') else 'info' }}">{{ m.status }}</span>
+<span class="badge">{{ m.stage }}</span>{% if auto_refresh %} <span class="hint">Les agents travaillent… (actualisation automatique)</span>{% endif %}</p>
+<p>{{ m.brief }}</p>
+{% if m.status not in ('completed','cancelled','failed') %}<form class="inline" method="post" action="/ui/missions/{{ m.id }}/cancel"><button class="red">Annuler la mission</button></form>{% endif %}</div>
+
+{% set pending = m.approvals | selectattr('status', 'equalto', 'pending') | list %}
+{% set waiting = m.tasks | selectattr('status', 'in', ['blocked', 'escalated']) | list %}
+{% if pending or waiting %}<div class="card"><h2>Ton intervention est requise</h2>
+{% for a in pending %}{{ approval(a, here) }}{% endfor %}
+{% for t in waiting %}<div class="approval r4"><b>{{ t.assigned_agent }}</b> · {{ t.title }} <span class="badge danger">{{ t.status }}</span>
+{% if t.status == 'blocked' %}<p>Question : {{ t.payload.get('question', '') }}</p>
+<form method="post" action="/ui/tasks/{{ t.id }}/answer"><input type="hidden" name="next" value="{{ here }}"><textarea name="answer" rows="2" required></textarea><p><button class="primary">Répondre</button></p></form>
+{% else %}<p>{% if t.error %}{{ t.error.message }}{% endif %}</p>
+<form class="inline" method="post" action="/ui/tasks/{{ t.id }}/retry"><input type="hidden" name="next" value="{{ here }}"><button class="primary">Relancer la tâche</button></form>{% endif %}</div>{% endfor %}
+</div>{% endif %}
+
+{% for d in deliverables %}<div class="card"><h3>{{ d.name }} <span class="badge">{{ d.kind }}</span> <span class="hint">v{{ d.version }} · {{ d.produced_by }}</span>
+<a class="hint" href="/ui/artifacts/{{ d.id }}">ouvrir</a> · <a class="hint" href="/api/v1/artifacts/{{ d.id }}/content">texte brut</a></h3>
+{% if d.quarantined %}<span class="badge danger">en quarantaine</span>{% else %}<div class="doc">{{ d.html }}</div>{% endif %}</div>{% endfor %}
+
+<div class="card"><h3>Suivi des agents</h3><table><tr><th>Agent</th><th>Tâche</th><th>Statut</th><th>Essais</th><th>Résumé / erreur</th></tr>
+{% for t in m.tasks %}<tr><td>{{ t.assigned_agent }}</td><td>{{ t.title }}</td>
+<td><span class="badge {{ 'ok' if t.status=='succeeded' else 'danger' if t.status in ('failed','escalated','blocked') else 'info' if t.status in ('running','ready') else '' }}">{{ t.status }}</span></td><td>{{ t.attempt }}</td>
+<td>{{ (t.result or {}).get('summary','') }}{% if t.error %} <span class="badge danger">{{ t.error.class }}</span> {{ t.error.message }}{% endif %}</td></tr>{% endfor %}</table></div>
+
+<div class="card"><details><summary>Tous les artefacts ({{ m.artifacts|length }})</summary><table><tr><th>Nom</th><th>Type</th><th>Agent</th><th>Confiance</th><th>sha256</th></tr>
 {% for a in m.artifacts %}<tr><td><a href="/ui/artifacts/{{ a.id }}">{{ a.name }} v{{ a.version }}</a></td><td>{{ a.kind }}</td><td>{{ a.produced_by }}</td>
-<td>{{ a.trust }}{% if a.quarantined %} <span class="badge danger">quarantaine</span>{% endif %}</td><td><code>{{ a.sha256[:12] }}</code></td></tr>{% endfor %}</table>
-<h3>Approbations</h3><table><tr><th>Porte</th><th>Résumé</th><th>Statut</th></tr>
-{% for a in m.approvals %}<tr><td>{{ a.gate }}</td><td>{{ a.summary }}</td><td>{{ a.status }}</td></tr>{% endfor %}</table>
-<h3>Actions externes</h3><table><tr><th>Intégration</th><th>Action</th><th>Risque</th><th>Statut</th></tr>
-{% for e in m.external_actions %}<tr><td>{{ e.integration }}</td><td>{{ e.action }}</td><td>{{ e.risk }}</td><td>{{ e.status }}</td></tr>{% endfor %}</table>
+<td>{{ a.trust }}{% if a.quarantined %} <span class="badge danger">quarantaine</span>{% endif %}</td><td><code>{{ a.sha256[:12] }}</code></td></tr>{% endfor %}</table></details>
+<details><summary>Approbations ({{ m.approvals|length }}) et actions externes ({{ m.external_actions|length }})</summary>
+<table><tr><th>Porte</th><th>Résumé</th><th>Statut</th></tr>{% for a in m.approvals %}<tr><td>{{ a.gate }}</td><td>{{ a.summary }}</td><td>{{ a.status }}</td></tr>{% endfor %}</table>
+<table><tr><th>Intégration</th><th>Action</th><th>Risque</th><th>Statut</th><th>Reçu</th></tr>
+{% for e in m.external_actions %}<tr><td>{{ e.integration }}</td><td>{{ e.action }}</td><td>{{ e.risk }}</td><td>{{ e.status }}</td><td><code>{{ e.receipt | tojson if e.receipt }}</code></td></tr>{% endfor %}</table></details></div>
 {% endblock %}

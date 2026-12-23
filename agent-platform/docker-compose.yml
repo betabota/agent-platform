@@ -21,6 +21,8 @@ services:
       AP_LLM_PROVIDER: ${AP_LLM_PROVIDER:-offline}
       AP_LLM_API_KEY: ${AP_LLM_API_KEY:-}
       AP_LLM_MODEL: ${AP_LLM_MODEL:-}
+      AP_SEARCH_BACKEND: ${AP_SEARCH_BACKEND:-wikipedia}
+      AP_SEARCH_API_KEY: ${AP_SEARCH_API_KEY:-}
     volumes: [apdata:/data]
     ports: ["127.0.0.1:8000:8000"]
   worker:

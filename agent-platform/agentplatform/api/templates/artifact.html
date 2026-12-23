@@ -1,4 +1,4 @@
 {% extends "base.html" %}{% block body %}
-<h2>{{ a.name }} v{{ a.version }} <span class="badge">{{ a.kind }}</span> {% if a.quarantined %}<span class="badge danger">EN QUARANTAINE</span>{% endif %}</h2>
-<p>Produit par {{ a.produced_by }} · confiance : {{ a.trust }} · sha256 <code>{{ a.sha256 }}</code> · <a href="/ui/missions/{{ a.mission_id }}">retour mission</a></p>
-<pre>{{ text }}</pre>{% endblock %}
+<div class="card"><h2>{{ a.name }} v{{ a.version }} <span class="badge">{{ a.kind }}</span> {% if a.quarantined %}<span class="badge danger">EN QUARANTAINE</span>{% endif %}</h2>
+<p class="hint">Produit par {{ a.produced_by }} · confiance : {{ a.trust }} · sha256 <code>{{ a.sha256 }}</code> · <a href="/ui/missions/{{ a.mission_id }}">retour à la mission</a></p>
+{% if html %}<div class="doc">{{ html }}</div><details><summary>Source Markdown</summary><pre>{{ text }}</pre></details>{% else %}<pre>{{ text }}</pre>{% endif %}</div>{% endblock %}

@@ -24,10 +24,13 @@ def build_plan(brief: str, spec: dict) -> dict:
     domains = list(dict.fromkeys([*(sources.get("domains") or []),
                                   *[(urlparse(u).hostname or "") for u in urls]]))
     domains = [d for d in domains if d]
+    web_search = bool(spec.get("web_search"))
+    if web_search:
+        domains = ["*"]
     criteria = spec.get("validation") or {}
     steps = [
         {"key": "research", "agent": "A2", "kind": "research", "title": "Recherche et collecte des sources",
-         "depends_on": [], "payload": {"questions": questions, "urls": urls,
+         "depends_on": [], "payload": {"questions": questions, "urls": urls, "search": web_search,
                                        "documents": spec.get("documents") or []}},
         {"key": "analysis", "agent": "A3", "kind": "analysis", "title": "Analyse et synthèse",
          "depends_on": ["research"], "payload": {"questions": questions, "data": spec.get("data") or {}}},
@@ -50,7 +53,7 @@ def build_plan(brief: str, spec: dict) -> dict:
                   "depends_on": targets, "payload": {"targets": targets, "criteria": criteria}})
     return {
         "version": 1, "deliverables": deliverables, "steps": steps,
-        "external_read_scope": {"domains": domains,
+        "external_read_scope": {"domains": domains, "open_web": web_search,
                                 "max_requests": int((spec.get("budget") or {}).get("max_web_requests", 20)),
                                 "purpose": "recherche documentaire de la mission"},
         "external_actions": spec.get("external_actions") or [],
@@ -64,7 +67,9 @@ def plan_markdown(title: str, plan: dict) -> str:
         lines.append(f"| {i} | {st['title']} | {st['agent']} | {', '.join(st['depends_on']) or '—'} |")
     scope = plan["external_read_scope"]
     lines += ["", "## Périmètre de lecture externe (à approuver, G1)", "",
-              f"- Domaines : {', '.join(scope['domains']) or 'aucun (pas de lecture web)'}",
+              ("- Recherche web ouverte : lecture seule (GET), adresses publiques uniquement, contenu analysé par A8"
+               if scope.get("open_web") else
+               f"- Domaines : {', '.join(scope['domains']) or 'aucun (pas de lecture web)'}"),
               f"- Requêtes maximum : {scope['max_requests']}", "", "## Actions externes envisagées (G3 au cas par cas)", ""]
     if plan["external_actions"]:
         for a in plan["external_actions"]:

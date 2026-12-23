@@ -1,3 +1,4 @@
 {% extends "base.html" %}{% block body %}
-<form method="post" action="/login"><label>Jeton propriétaire <input type="password" name="token" required></label> <button>Entrer</button></form>
+<div class="card" style="max-width:420px;margin:3rem auto"><h2>Connexion propriétaire</h2>
+<form method="post" action="/login"><label class="l">Jeton propriétaire</label><input type="password" name="token" required autofocus><p><button class="primary">Entrer</button></p></form></div>
 {% endblock %}

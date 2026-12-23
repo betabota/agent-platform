@@ -1,7 +1,30 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Agent Platform</title>
-<style>body{font-family:system-ui,sans-serif;margin:2rem;max-width:1200px;color:#222}table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem}
-td,th{border:1px solid #ddd;padding:.35rem .5rem;font-size:.9rem;text-align:left;vertical-align:top}th{background:#f4f4f4}
-.badge{padding:.1rem .45rem;border-radius:.3rem;background:#eee;font-size:.8rem}.danger{background:#fdd}.ok{background:#dfd}.warn{background:#ffe9b3}
-button{cursor:pointer}pre{white-space:pre-wrap;background:#f8f8f8;padding:1rem;border:1px solid #eee}form.inline{display:inline}</style></head>
-<body><h1><a href="/" style="color:inherit;text-decoration:none">Agent Platform</a> <small style="font-size:.5em">8 agents · semi-autonome</small></h1>
-{% block body %}{% endblock %}</body></html>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Platform</title>{% if auto_refresh %}<meta http-equiv="refresh" content="5">{% endif %}
+<style>
+:root{--b:#e3e6ea;--mut:#667;--acc:#2456d6}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;color:#1d2330;background:#f6f7f9}
+header{background:#fff;border-bottom:1px solid var(--b);padding:.8rem 2rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+header a.home{font-weight:700;font-size:1.15rem;color:inherit;text-decoration:none}header .sp{flex:1}
+main{max-width:1150px;margin:1.5rem auto;padding:0 1.2rem}
+.card{background:#fff;border:1px solid var(--b);border-radius:.6rem;padding:1rem 1.2rem;margin-bottom:1.2rem}
+.card h2,.card h3{margin-top:0}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--b);padding:.45rem .5rem;font-size:.9rem;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+.badge{display:inline-block;padding:.1rem .5rem;border-radius:1rem;background:#eceef2;font-size:.78rem}
+.danger{background:#fde1e1;color:#8a1111}.ok{background:#dcf5e3;color:#0d5b28}.warn{background:#fff0c7;color:#6b4b00}.info{background:#e1eaff;color:#1d3f99}
+button{cursor:pointer;border:1px solid var(--b);background:#fff;border-radius:.4rem;padding:.35rem .8rem;font:inherit;font-size:.9rem}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button.red{border-color:#d33;color:#b11}
+input,textarea,select{font:inherit;font-size:.92rem;padding:.4rem .5rem;border:1px solid #cfd4dc;border-radius:.4rem;width:100%}
+input[type=checkbox]{width:auto}label.l{display:block;font-weight:600;margin:.7rem 0 .25rem;font-size:.9rem}
+.hint{color:var(--mut);font-size:.82rem}.row{display:flex;gap:1rem;flex-wrap:wrap}.row>*{flex:1;min-width:220px}
+pre{white-space:pre-wrap;background:#f8f9fb;padding:.8rem;border:1px solid var(--b);border-radius:.4rem;font-size:.82rem}
+form.inline{display:inline}.doc{line-height:1.55}.doc table td,.doc table th{border:1px solid var(--b)}
+.approval{border-left:4px solid #f0a500;padding:.6rem .9rem;margin:.6rem 0;background:#fffaf0;border-radius:.3rem}
+.approval.r4{border-color:#d33;background:#fff5f5}
+details>summary{cursor:pointer;color:var(--acc)}
+</style></head><body>
+<header><a class="home" href="/">Agent Platform</a><span class="hint">8 agents · semi-autonome · aucune action externe sans ton accord</span><span class="sp"></span>
+{% if pending_count is defined %}<a href="/#approvals"><span class="badge {{ 'warn' if pending_count else '' }}">{{ pending_count }} approbation(s) en attente</span></a>
+{% if kill_switch %}<span class="badge danger">KILL SWITCH ACTIF</span>{% endif %}
+<form class="inline" method="post" action="/logout"><button>Déconnexion</button></form>{% endif %}</header>
+<main>{% block body %}{% endblock %}</main></body></html>

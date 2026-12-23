@@ -117,4 +117,4 @@ def test_ui_pages_render(client):
     assert "Jeton propriétaire" in anon.get("/").text
     anon.post("/login", data={"token": OWNER})
     page = anon.get("/").text
-    assert "Approbations en attente (1)" in page and "Cybersecurity" in page
+    assert "À valider (1)" in page and "Cybersecurity" in page

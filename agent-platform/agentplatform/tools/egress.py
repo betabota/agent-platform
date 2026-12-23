@@ -34,12 +34,13 @@ def _check_host(host: str) -> None:
             raise PolicyViolation(f"adresse interne refusée pour {host} ({ip})", code="ssrf_blocked")
 
 
-def fetch(url: str, *, check_url, max_redirects: int = 3, transport: httpx.BaseTransport | None = None) -> FetchResult:
+def fetch(url: str, *, check_url, max_redirects: int = 3, transport: httpx.BaseTransport | None = None,
+          headers: dict | None = None) -> FetchResult:
     """check_url(url) must raise if the URL is not allowed (policy engine)."""
     cfg = get_settings()
     current = url
     with httpx.Client(timeout=cfg.egress_timeout_s, follow_redirects=False, transport=transport,
-                      headers={"User-Agent": "agentplatform-research/0.1"}) as client:
+                      headers=headers or {"User-Agent": "agentplatform-research/0.1 (+https://github.com/betabota/agent-platform)"}) as client:
         for _ in range(max_redirects + 1):
             parsed = urlparse(current)
             if parsed.scheme not in ("http", "https"):

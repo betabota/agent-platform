@@ -21,7 +21,11 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_timeout_s: float = 120.0
 
-    search_backend: str = "none"  # none | duckduckgo
+    search_backend: str = "wikipedia"  # wikipedia (no key) | brave (whole web, AP_SEARCH_API_KEY)
+    search_lang: str = "fr"
+    search_api_key: str = ""
+    search_results_per_question: int = 3
+    embedded_worker: bool = False
 
     approval_token_ttl_hours: int = 24
     question_timeout_hours: int = 24

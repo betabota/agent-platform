@@ -90,14 +90,14 @@ class AgentContext:
                                     metadata=metadata)
 
     # -- tools
-    def web_fetch(self, url: str) -> egress.FetchResult:
+    def web_fetch(self, url: str, headers: dict | None = None) -> egress.FetchResult:
         def check(u: str) -> None:
             self.policy.check(self.agent, "web.fetch", mission=self.mission, task_id=self.task.id, url=u,
                               usage=self.web_requests)
 
         ex = self._exec("tool", "web.fetch", "R2", {"url": url})
         try:
-            res = egress.fetch(url, check_url=check)
+            res = egress.fetch(url, check_url=check, headers=headers)
         except (AgentError, PolicyViolation) as e:
             self._finish(ex, "blocked" if isinstance(e, PolicyViolation) else "failed", str(e))
             raise

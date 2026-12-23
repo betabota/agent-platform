@@ -19,6 +19,7 @@ dependencies = [
   "jinja2>=3.1",
   "jsonschema>=4.21",
   "python-multipart>=0.0.9",
+  "markdown>=3.5",
 ]
 
 [project.optional-dependencies]

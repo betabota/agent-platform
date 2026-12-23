@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hmac
+import re
+import threading
 import uuid
 from pathlib import Path
 from typing import Any, Iterator
@@ -23,6 +25,17 @@ from ..tools import artifacts as store
 from ..util import jsonable
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+DELIVERABLE_KINDS = ("document", "email_draft", "content_asset", "mission_report")
+
+
+def render_md(text: str) -> str:
+    """Markdown → HTML with raw HTML escaped (agent output is never trusted as markup)."""
+    import markdown
+    from markupsafe import Markup, escape
+
+    out = markdown.markdown(str(escape(text)).replace("&gt;", ">"), extensions=["tables", "sane_lists"])
+    out = re.sub(r'href="(?!https?://|/|#)[^"]*"', 'href="#"', out)
+    return Markup(out.replace("<a href=", '<a rel="noopener noreferrer nofollow" target="_blank" href='))
 
 
 def row(o: Any, *fields: str) -> dict:
@@ -32,7 +45,8 @@ def row(o: Any, *fields: str) -> dict:
 MISSION_F = ("id", "title", "brief", "status", "stage", "external_read_scope", "external_frozen", "budget", "usage",
              "created_at", "completed_at")
 TASK_F = ("id", "mission_id", "assigned_agent", "kind", "step_key", "title", "status", "priority", "attempt",
-          "max_attempts", "rework_count", "depends_on", "result", "error", "approval_id", "created_at", "finished_at")
+          "max_attempts", "rework_count", "depends_on", "payload", "result", "error", "approval_id", "created_at",
+          "finished_at")
 APPROVAL_F = ("id", "mission_id", "gate", "risk", "requested_by", "summary", "subject", "subject_hash", "artifact_ids",
               "status", "decided_by", "decision_comment", "first_approved_at", "second_confirmation_at",
               "requested_at", "decided_at")
@@ -314,7 +328,11 @@ def create_app(init: bool = True) -> FastAPI:
     def run_worker(_: str = O):
         return {"progressed": runtime.run_until_idle()}
 
-    # ---- minimal owner UI
+    # ---- owner UI
+    def _ui_ctx(s: Session) -> dict:
+        return {"kill_switch": kill_switch_active(s),
+                "pending_count": s.query(Approval).filter(Approval.status == "pending").count()}
+
     @app.get("/", response_class=HTMLResponse)
     def ui_home(request: Request, s: Session = S):
         try:
@@ -322,53 +340,110 @@ def create_app(init: bool = True) -> FastAPI:
         except HTTPException:
             return templates.TemplateResponse(request, "login.html", {})
         return templates.TemplateResponse(request, "home.html", {
+            **_ui_ctx(s),
             "missions": s.execute(select(Mission).order_by(Mission.created_at.desc())).scalars().all(),
             "approvals": s.execute(select(Approval).where(Approval.status == "pending")
                                    .order_by(Approval.requested_at)).scalars().all(),
             "events": s.execute(select(SecurityEvent).order_by(SecurityEvent.created_at.desc()).limit(20)).scalars().all(),
             "containments": s.execute(select(Containment).where(Containment.active.is_(True))).scalars().all(),
             "agents": s.execute(select(Agent).order_by(Agent.code)).scalars().all(),
-            "kill_switch": kill_switch_active(s)})
+            "embedded_worker": cfg.embedded_worker})
 
     @app.post("/login")
-    def ui_login(token: str = Form(...)):
+    def ui_login(request: Request, token: str = Form(...)):
         r = RedirectResponse("/", status_code=303)
-        r.set_cookie("ap_owner", token, httponly=True, samesite="strict")
+        secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+        r.set_cookie("ap_owner", token, httponly=True, samesite="lax", secure=secure)
+        return r
+
+    @app.post("/logout")
+    def ui_logout():
+        r = RedirectResponse("/", status_code=303)
+        r.delete_cookie("ap_owner")
         return r
 
     @app.get("/ui/missions/{mid}", response_class=HTMLResponse)
     def ui_mission(mid: uuid.UUID, request: Request, s: Session = S, _: str = O):
-        return templates.TemplateResponse(request, "mission.html", {"m": get_mission(mid, s, "owner")})
+        m = get_mission(mid, s, "owner")
+        latest: dict[tuple, dict] = {}
+        for a in m["artifacts"]:
+            if a["kind"] in DELIVERABLE_KINDS:
+                latest[(a["kind"], a["name"])] = a
+        deliverables = []
+        for a in latest.values():
+            art = s.get(Artifact, uuid.UUID(a["id"]))
+            deliverables.append({**a, "html": render_md(store.read_text(art)) if not art.quarantined else ""})
+        working = m["status"] not in ("completed", "cancelled", "failed") and not any(
+            ap["status"] == "pending" for ap in m["approvals"]) and not any(
+            t["status"] in ("blocked", "escalated") for t in m["tasks"])
+        return templates.TemplateResponse(request, "mission.html", {
+            **_ui_ctx(s), "m": m, "deliverables": deliverables, "auto_refresh": working and cfg.embedded_worker})
 
     @app.get("/ui/artifacts/{aid}", response_class=HTMLResponse)
     def ui_artifact(aid: uuid.UUID, request: Request, s: Session = S, _: str = O):
         a = _artifact(s, aid)
-        return templates.TemplateResponse(request, "artifact.html", {"a": a, "text": store.read_text(a)})
+        text = store.read_text(a)
+        return templates.TemplateResponse(request, "artifact.html", {
+            **_ui_ctx(s), "a": a, "text": text,
+            "html": render_md(text) if a.mime_type == "text/markdown" and not a.quarantined else ""})
 
     @app.post("/ui/missions")
-    def ui_create(title: str = Form(...), brief: str = Form(...), urls: str = Form(""), deliverables: list[str] = Form([]),
-                  s: Session = S, _: str = O):
-        spec = {"deliverables": deliverables or ["report"],
-                "sources": {"urls": [u.strip() for u in urls.splitlines() if u.strip()]}}
+    def ui_create(title: str = Form(...), brief: str = Form(...), questions: str = Form(""), urls: str = Form(""),
+                  documents: str = Form(""), web_search: str = Form(""), deliverables: list[str] = Form([]),
+                  email_to: str = Form(""), s: Session = S, _: str = O):
+        lines = lambda v: [x.strip() for x in v.splitlines() if x.strip()]  # noqa: E731
+        spec: dict = {"deliverables": deliverables or ["report"], "web_search": web_search == "1",
+                      "sources": {"urls": lines(urls)}}
+        if lines(questions):
+            spec["questions"] = lines(questions)
+        if documents.strip():
+            spec["documents"] = [{"title": "Document fourni", "text": documents.strip()}]
+        if email_to.strip():
+            spec["email"] = {"to": email_to.strip()}
         m = orchestrator.create_mission(s, title=title, brief=brief, spec=spec)
         return RedirectResponse(f"/ui/missions/{m.id}", status_code=303)
 
+    def _back(next_url: str) -> RedirectResponse:
+        return RedirectResponse(next_url if next_url.startswith("/") and not next_url.startswith("//") else "/",
+                                status_code=303)
+
     @app.post("/ui/approvals/{aid}")
-    def ui_decide(aid: uuid.UUID, action: str = Form(...), comment: str = Form(""), s: Session = S, _: str = O):
+    def ui_decide(aid: uuid.UUID, action: str = Form(...), comment: str = Form(""), next: str = Form("/"),
+                  s: Session = S, _: str = O):
         if action == "confirm":
             orchestrator.confirm(s, aid)
         else:
             orchestrator.decide(s, aid, decision=action, comment=comment or None)
-        return RedirectResponse("/", status_code=303)
+        return _back(next)
+
+    @app.post("/ui/tasks/{tid}/answer")
+    def ui_answer(tid: uuid.UUID, answer: str = Form(...), next: str = Form("/"), s: Session = S, _: str = O):
+        orchestrator.answer(s, tid, answer)
+        return _back(next)
+
+    @app.post("/ui/tasks/{tid}/retry")
+    def ui_retry(tid: uuid.UUID, next: str = Form("/"), s: Session = S, _: str = O):
+        orchestrator.retry_task(s, tid)
+        return _back(next)
+
+    @app.post("/ui/missions/{mid}/cancel")
+    def ui_cancel(mid: uuid.UUID, s: Session = S, _: str = O):
+        orchestrator.cancel_mission(s, mid)
+        return RedirectResponse(f"/ui/missions/{mid}", status_code=303)
 
     @app.post("/ui/run")
-    def ui_run(_: str = O):
+    def ui_run(next: str = Form("/"), _: str = O):
         runtime.run_until_idle()
-        return RedirectResponse("/", status_code=303)
+        return _back(next)
 
     @app.post("/ui/kill-switch")
     def ui_kill(active: str = Form(...), s: Session = S, actor: str = O):
         kill_switch(KillSwitchIn(active=active == "1", reason="interface propriétaire"), s, actor)
         return RedirectResponse("/", status_code=303)
+
+    if cfg.embedded_worker:
+        @app.on_event("startup")
+        def _start_worker() -> None:
+            threading.Thread(target=runtime.worker_forever, name="agents-worker", daemon=True).start()
 
     return app

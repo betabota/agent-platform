@@ -20,9 +20,14 @@ Implémentation de `docs/architecture.md` v0.2. Les agents collaborent seuls à 
 python -m venv .venv && . .venv/bin/activate
 pip install -e . pytest
 export AP_OWNER_TOKEN='<long jeton secret>' AP_PLATFORM_SECRET='<autre secret>'
-agentplatform serve            # API + interface : http://127.0.0.1:8000
-agentplatform worker           # dans un 2e terminal : boucle des agents
+AP_EMBEDDED_WORKER=1 agentplatform serve   # API + interface + agents en continu : http://127.0.0.1:8000
 ```
+
+Sans `AP_EMBEDDED_WORKER=1`, lancer `agentplatform worker` dans un 2e terminal (mode Docker Compose).
+
+Utilisation : se connecter avec `AP_OWNER_TOKEN`, remplir « Nouvelle mission », puis valider les demandes
+qui apparaissent dans « À valider » (plan G1, livrables G2, actions externes G3). Les livrables s'affichent
+directement sur la page de la mission.
 
 Avec Docker (PostgreSQL 16) : définir `AP_DB_PASSWORD`, `AP_OWNER_TOKEN`, `AP_PLATFORM_SECRET`, puis `docker compose up --build`.
 
@@ -56,6 +61,16 @@ Exemple de `spec` :
 | `AP_PLATFORM_SECRET` | — | clé HMAC des jetons d'exécution |
 | `AP_LLM_PROVIDER` | `offline` | `offline`, `openai` (compatible), `anthropic` |
 | `AP_LLM_API_KEY` / `AP_LLM_MODEL` / `AP_LLM_BASE_URL` | — | fournisseur LLM |
+| `AP_EMBEDDED_WORKER` | `0` | `1` : les agents tournent dans le processus du serveur |
+| `AP_SEARCH_BACKEND` | `wikipedia` | `wikipedia` (sans clé) ou `brave` (tout le web) |
+| `AP_SEARCH_API_KEY` | — | clé Brave Search API |
+| `AP_SEARCH_LANG` | `fr` | langue Wikipédia |
+
+### Recherche web ouverte
+
+`"web_search": true` dans la `spec` (case « Recherche web ouverte » dans l'interface) : A2 cherche chaque question
+puis lit les meilleurs résultats. Le périmètre G1 devient « tout le web public, lecture seule » et reste soumis
+à ton approbation, au budget de requêtes, au blocage des adresses internes et à l'analyse d'injection par A8.
 
 Sans clé LLM, les agents fonctionnent en mode **déterministe** (extraction, calculs, gabarits).
 
@@ -74,6 +89,6 @@ TEST_DATABASE_URL=postgresql+psycopg://… pytest            # PostgreSQL
 ## Limites connues
 
 - Les fournisseurs LLM `openai`/`anthropic` et les connecteurs SMTP/webhook sont écrits mais **non testés contre des services réels**.
-- Pas de moteur de recherche web : A2 lit les URL fournies et les documents joints.
+- Recherche sans clé limitée à Wikipédia ; pour tout le web, configurer Brave Search (`AP_SEARCH_BACKEND=brave`).
 - Bac à sable : `unshare -rn` (Linux, espaces de noms utilisateur requis) ; refusé sinon.
 - Schéma créé par `create_all` (pas encore de migrations Alembic).

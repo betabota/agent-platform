@@ -1,0 +1,11 @@
+{% macro approval(a, next) %}
+<div class="approval {{ 'r4' if a.risk in ('R4','R5') }}">
+<b>{{ a.gate }}</b> <span class="badge {{ 'danger' if a.risk in ('R4','R5') else 'warn' if a.risk=='R3' else '' }}">{{ a.risk }}</span>
+{{ a.summary }}{% if a.mission_id and next == '/' %} — <a href="/ui/missions/{{ a.mission_id }}">voir la mission</a>{% endif %}
+<details><summary>Contenu exact soumis à ton approbation (empreinte {{ a.subject_hash[:12] }}…)</summary><pre>{{ a.subject | tojson(indent=2) }}</pre></details>
+<p style="margin:.5rem 0 0">
+{% if a.first_approved_at %}<form class="inline" method="post" action="/ui/approvals/{{ a.id }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="action" value="confirm"><button class="primary">Confirmer (2ᵉ validation)</button></form>
+{% else %}<form class="inline" method="post" action="/ui/approvals/{{ a.id }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="action" value="approve"><button class="primary">Approuver</button></form>{% endif %}
+<form class="inline" method="post" action="/ui/approvals/{{ a.id }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="action" value="reject"><input name="comment" placeholder="motif du refus (optionnel)" style="width:260px"> <button class="red">Rejeter</button></form></p>
+</div>
+{% endmacro %}
