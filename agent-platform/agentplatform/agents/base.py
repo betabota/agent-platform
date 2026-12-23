@@ -11,7 +11,10 @@ dont ou où ce cet cette ces son sa ses leur leurs nous vous ils elles il elle o
 the and for with from that this these those are was were been have has had not but you your their they them
 what which when where who how why about into over under than then also such can will would could should
 quel quelle quels quelles comment pourquoi quand faire fait font peut peuvent tout tous toute toutes entre
+consulté consulte lire ligne isbn wikipédia wikipedia article articles portail
 """.split())
+_BOILERPLATE = re.compile(r"^\s*[↑^\[]|consulté le|\(consulté|portail\s*:|wikimedia commons|isbn|lire en ligne|"
+                          r"aller au contenu|menu principal|modifier le code", re.I)
 
 
 class _Text(HTMLParser):
@@ -56,7 +59,8 @@ def html_to_text(raw: str) -> tuple[str, str]:
 
 def sentences(text: str) -> list[str]:
     parts = re.split(r"(?<=[.!?])\s+|\n+", text)
-    return [p.strip() for p in parts if 40 <= len(p.strip()) <= 600]
+    return [p.strip() for p in parts
+            if 40 <= len(p.strip()) <= 600 and len(p.split()) >= 6 and not _BOILERPLATE.search(p)]
 
 
 def keywords(text: str) -> set[str]:
@@ -71,6 +75,7 @@ def relevant(text: str, question: str, k: int = 3) -> list[str]:
     for sent in sentences(text):
         score = len(q & keywords(sent))
         if score:
+            score += sent.rstrip().endswith((".", "!", "?"))
             scored.append((score, -len(sent), sent))
     scored.sort(reverse=True)
     return [s for _, _, s in scored[:k]]
