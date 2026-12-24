@@ -100,7 +100,9 @@ class SecurityDefenseAgent(BaseAgent):
         for m in s.execute(select(Mission).where(Mission.status.in_(["planning", "in_progress"]))).scalars().all():
             n = s.execute(select(func.count()).select_from(Message).where(
                 Message.mission_id == m.id, Message.created_at >= since)).scalar()
-            if n > cfg.loop_message_threshold:
+            # the normal message volume grows with the plan size (handoffs, results, reworks, checkpoints)
+            threshold = cfg.loop_message_threshold + 8 * len((m.spec.get("_plan") or {}).get("steps", []))
+            if n > threshold:
                 security.record_event(s, detected_by="A8", rule="loop_detected", severity="medium", mission_id=m.id,
                                       evidence={"messages_10min": n})
             max_tok = m.budget.get("max_llm_tokens")

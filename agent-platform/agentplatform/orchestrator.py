@@ -19,7 +19,8 @@ from .policy import PolicyEngine, flow_allowed, kill_switch_active, validate_env
 from .util import as_utc, hash_obj, utcnow
 
 ACTIVE_MISSION = {MissionStatus.PLANNING.value, MissionStatus.IN_PROGRESS.value, MissionStatus.AWAITING_APPROVAL.value}
-PRODUCER_KIND = {"A2": "research", "A3": "analysis", "A4": "writing", "A5": "validate", "A6": "content"}
+PRODUCER_KIND = {"A2": {"research"}, "A3": {"analysis"}, "A4": {"writing"}, "A5": {"validate"}, "A6": {"content"},
+                 "A7": {"implement"}, "M1": {"checkpoint"}}
 EXT_TERMINAL = {"succeeded", "failed", "rejected", "frozen"}
 PRIORITY_RANK = {"critical": 0, "high": 1, "normal": 2, "low": 3}
 
@@ -339,16 +340,16 @@ def validate_plan(plan: dict) -> None:
             raise PlatformError(f"clé d'étape invalide ou dupliquée : {key}", code="invalid_plan")
         if agent not in PRODUCER_KIND:
             raise PlatformError(f"agent {agent} non planifiable dans une étape de production", code="invalid_plan")
-        if st.get("kind") != PRODUCER_KIND[agent]:
+        if st.get("kind") not in PRODUCER_KIND[agent]:
             raise PlatformError(f"type d'étape {st.get('kind')} incompatible avec {agent}", code="invalid_plan")
         for d in st.get("depends_on", []):
             if d not in seen:
                 raise PlatformError(f"dépendance inconnue ou non ordonnée : {d}", code="invalid_plan")
             src = seen[d]["agent"]
-            if src != agent and not flow_allowed(src, agent, "task.handoff"):
+            if src != agent and "M1" not in (src, agent) and not flow_allowed(src, agent, "task.handoff"):
                 raise PlatformError(f"flux {src} → {agent} interdit par la matrice §4.3", code="invalid_plan")
         seen[key] = st
-    producers = {k for k, st in seen.items() if st["agent"] in ("A4", "A6")}
+    producers = {k for k, st in seen.items() if st["agent"] in ("A4", "A6", "A7")}
     validated = {t for st in steps if st["agent"] == "A5" for t in st.get("payload", {}).get("targets", [])}
     if producers - validated:
         raise PlatformError(f"livrables non soumis à Validation : {sorted(producers - validated)}", code="invalid_plan")
@@ -364,7 +365,9 @@ def _on_succeeded(s: Session, m: Mission, t: Task) -> None:
         validate_plan(plan)
         m.plan_artifact = uuid.UUID(r["output_artifacts"][0]) if r.get("output_artifacts") else None
         m.spec = {**m.spec, "_plan": plan}
-        subject = {"mission_id": str(m.id), "plan_hash": hash_obj(plan), "steps": plan["steps"],
+        structural = {k: v for k, v in plan.items() if k not in ("revision", "profile")}
+        subject = {"mission_id": str(m.id), "plan_hash": hash_obj(structural), "steps": plan["steps"],
+                   "revision": plan.get("revision"),
                    "external_read_scope": plan.get("external_read_scope", {}),
                    "external_actions": plan.get("external_actions", [])}
         approvals.request(s, gate="G1", subject=subject, requested_by="M1", mission_id=m.id, task_id=t.id,
@@ -448,7 +451,7 @@ def _rework(s: Session, m: Mission, targets: list[str], *, feedback: Any, origin
         new_ids[key] = nt.id
     vkey = next((k for k, st in steps.items() if st["agent"] == "A5"), "validation")
     create_task(s, m, agent="A5", kind="validate", title=f"Validation (révision {n})",
-                payload={"targets": targets, "criteria": steps.get(vkey, {}).get("payload", {}).get("criteria", [])},
+                payload={"targets": targets, "criteria": steps.get(vkey, {}).get("payload", {}).get("criteria", {})},
                 depends_on=list(new_ids.values()), step_key=vkey, rework_count=n, idem=f"{m.id}:{vkey}:r{n}")
     m.status, m.stage = MissionStatus.IN_PROGRESS.value, "production"
     audit.append(s, actor_id="M1", action="mission.rework", entity_type="mission", entity_id=m.id, mission_id=m.id,
@@ -559,10 +562,14 @@ def _dispatch(s: Session, ap: Approval) -> None:
             promote(s, m)
         else:
             n = 1 + len(s.execute(select(Task).where(Task.mission_id == m.id, Task.kind == "plan")).scalars().all())
+            history = [*m.spec.get("_feedback_history", []),
+                       {"round": n - 1, "comment": ap.decision_comment or "", "approval_id": str(ap.id),
+                        "rejected_plan_hash": (ap.subject or {}).get("plan_hash")}]
+            m.spec = {**m.spec, "_feedback_history": history}
             m.status, m.stage = MissionStatus.PLANNING.value, "planning"
             create_task(s, m, agent="M1", kind="plan", title=f"Plan de mission (révision {n - 1})",
                         payload={"brief": m.brief, "spec": {k: v for k, v in m.spec.items() if not k.startswith("_")},
-                                 "owner_feedback": ap.decision_comment or ""},
+                                 "feedback_history": history, "previous_plan": plan},
                         step_key="plan", idem=f"{m.id}:plan:{n - 1}", priority="high")
             promote(s, m)
     elif ap.gate == "G2":

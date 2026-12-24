@@ -34,8 +34,9 @@ AGENTS = [
     },
     {
         "code": "A7", "name": "Execution", "capabilities": ["execution"],
-        "role": "Exécuter uniquement les actions externes approuvées, avec jeton à usage unique.",
-        "definition": {"outputs": ["execution_receipt"], "timeout_s": 600},
+        "role": "Exécution technique interne (dossier d'implémentation, code exécuté en bac à sable sans réseau) et "
+                "seul agent autorisé à exécuter les actions externes approuvées, avec jeton à usage unique.",
+        "definition": {"outputs": ["execution_receipt", "implementation_package"], "timeout_s": 900},
     },
     {
         "code": "A8", "name": "Cybersecurity & Defense", "capabilities": ["security"],
@@ -117,7 +118,8 @@ POLICIES: dict[str, dict] = {
     "A7": {
         "allow": [
             {"tool": "artifacts.read", "scope": "approved_action"},
-            {"tool": "artifacts.write", "kinds": ["execution_receipt"]},
+            {"tool": "artifacts.write", "kinds": ["execution_receipt", "implementation_package"]},
+            {"tool": "sandbox.run"},
             {"tool": "external.execute", "requires": "approval_token"},
         ],
         "deny": _DENY_ALL,

@@ -49,6 +49,11 @@ _allow("A2", ["A3", "A4"], {"task.handoff"})
 _allow("A3", ["A4", "A5", "A6"], {"task.handoff"})
 _allow("A4", ["A5"], {"task.handoff"})
 _allow("A6", ["A5"], {"task.handoff"})
+_allow("A3", ["A7"], {"task.handoff"})
+_allow("A4", ["A7"], {"task.handoff"})
+_allow("A7", ["A3", "A4", "A5"], {"task.handoff"})
+for a in ["A2", "A3", "A4", "A6", "A7"]:
+    _allow(a, ["M1"], {"task.handoff"})  # owner checkpoints run by M1
 _allow("A8", ["M1"], {"security.event", "security.containment"})
 _allow("A8", ["A2", "A3", "A4", "A5", "A6", "A7"], {"security.containment"})
 _allow("A8", ["owner"], {"security.event", "approval.request"})

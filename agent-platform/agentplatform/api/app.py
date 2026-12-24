@@ -25,7 +25,7 @@ from ..tools import artifacts as store
 from ..util import jsonable
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-DELIVERABLE_KINDS = ("document", "email_draft", "content_asset", "mission_report")
+DELIVERABLE_KINDS = ("mission_plan", "document", "implementation_package", "email_draft", "content_asset", "mission_report")
 
 
 def render_md(text: str) -> str:

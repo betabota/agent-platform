@@ -34,15 +34,27 @@ class ValidationAgent(BaseAgent):
             check(label, not PLACEHOLDER.search(text), "aucun texte provisoire (TODO, lorem ipsum…)")
             check(label, len(text.strip()) > 20, "contenu non vide")
             if art.kind == "document":
-                for sec in ["Résumé", "Sources", *crit.get("required_sections", [])]:
+                by_doc = crit.get("sections_by_document") or {}
+                required = by_doc.get(art.name) or ["Résumé", "Sources", *crit.get("required_sections", [])]
+                for sec in required:
                     check(label, f"## {sec}" in text, f"section « {sec} » présente")
+                srcs = art.metadata_.get("sources", [])
+                if crit.get("min_sources") and art.name not in ("conception",):
+                    check(label, len(srcs) >= int(crit["min_sources"]), f"{len(srcs)} source(s) (min. {crit['min_sources']})")
+                if crit.get("min_doi_references") and art.name not in ("conception",):
+                    dois = [x for x in srcs if x.get("doi")]
+                    check(label, len(dois) >= int(crit["min_doi_references"]),
+                          f"{len(dois)} référence(s) avec DOI (min. {crit['min_doi_references']})")
+                if crit.get("results_grounded") and art.metadata_.get("has_experimental_data") is False:
+                    check(label, "Aucune donnée expérimentale" in text,
+                          "aucun résultat expérimental présenté sans données réelles")
                 known = {s["id"] for s in art.metadata_.get("sources", [])}
                 cited = set(re.findall(r"\[(S\d+)\]", text))
                 check(label, cited <= known, f"citations valides ({sorted(cited - known) or 'toutes connues'})")
                 if known:
                     check(label, bool(cited), "au moins une source citée")
                 words = len(text.split())
-                if crit.get("min_report_words"):
+                if crit.get("min_report_words") and art.name not in ("conception",):
                     check(label, words >= int(crit["min_report_words"]), f"{words} mots (min. {crit['min_report_words']})")
                 metrics = art.metadata_.get("metrics") or {}
                 if metrics:
@@ -57,6 +69,14 @@ class ValidationAgent(BaseAgent):
                         same = r is not None and r["mean"] == m["mean"] and r["max"] == m["max"]
                         check(label, same, f"« {name} » : moyenne {fmt_num(m['mean'])} recalculée indépendamment")
                         check(label, fmt_num(m["mean"]) in text, f"« {name} » : valeur citée dans le texte")
+            elif art.kind == "implementation_package":
+                reqs = art.metadata_.get("requirements", [])
+                if crit.get("requirements_have_acceptance"):
+                    check(label, bool(reqs) and all(r.get("acceptance") for r in reqs),
+                          f"{len(reqs)} exigence(s), chacune avec critère d'acceptation")
+                t = art.metadata_.get("tests_run") or {}
+                check(label, not t.get("executed") or t.get("total", 0) == len(t.get("details", [])),
+                      "résultats de tests issus de l'exécution réelle")
             elif art.kind == "email_draft":
                 check(label, bool(art.metadata_.get("subject")), "objet présent")
                 check(label, len(text) <= 5000, "longueur ≤ 5000 caractères")

@@ -1,6 +1,8 @@
 """A3 — Analysis: computations in the network-less sandbox + synthesis with confidence."""
 from __future__ import annotations
 
+from collections import Counter
+
 from ..errors import AgentError
 from .base import STOPWORDS, BaseAgent, fmt_num
 
@@ -60,13 +62,75 @@ class AnalysisAgent(BaseAgent):
         if res["top_terms"]:
             findings.append("Thèmes dominants des sources : " + ", ".join(t for t, _ in res["top_terms"][:6]) + ".")
         findings.append(f"Base documentaire : {n_sources} source(s) exploitée(s).")
+        focus = p.get("focus", "synthesis")
+        extra_meta: dict = {"focus": focus}
+        if focus == "state_of_the_art":
+            sota_lines, sota = self._state_of_the_art(dossier_meta)
+            lines += sota_lines
+            findings += sota["findings"]
+            extra_meta |= sota
+        elif focus == "evaluation":
+            ev_lines, ev = self._evaluation(ctx, res["series"])
+            lines += ev_lines
+            findings += ev["findings"]
+            extra_meta |= ev
         lines += ["## Constats", ""] + [f"- {f}" for f in findings]
         confidence = "high" if n_sources >= 3 and res["series"] else "medium" if n_sources or res["series"] else "low"
         lines += ["", "## Niveau de confiance", "", f"**{confidence}** — fondé sur {n_sources} source(s) et "
                   f"{len(res['series'])} série(s) de données."]
         art = ctx.write_artifact("analysis", "analyse", "\n".join(lines) + "\n",
-                                 metadata={"metrics": res["series"], "top_terms": res["top_terms"], "data": data,
+                                 metadata={**extra_meta, "metrics": res["series"], "top_terms": res["top_terms"], "data": data,
                                            "findings": findings, "confidence": confidence,
                                            "dossier_id": str(dossiers[0][0].id) if dossiers else None})
-        return {"summary": f"{len(res['series'])} série(s) analysée(s), confiance {confidence}",
+        return {"summary": f"{len(res['series'])} série(s) analysée(s), confiance {confidence}"
+                           + (f", focus {focus}" if focus != "synthesis" else ""),
                 "output_artifacts": [str(art.id)], "confidence": confidence}
+
+    @staticmethod
+    def _state_of_the_art(meta: dict) -> tuple[list[str], dict]:
+        refs = meta.get("references", [])
+        by_year = Counter(r["year"] for r in refs if r.get("year"))
+        venues = Counter(r["venue"] for r in refs if r.get("venue"))
+        top = sorted(refs, key=lambda r: r.get("cited_by", 0), reverse=True)[:5]
+        hits = meta.get("findings", {})
+        coverage = {q: len([h for h in hits.get(q, [])]) for q in meta.get("questions", [])}
+        gaps = [q for q, n in coverage.items() if n == 0]
+        lines = ["", "## État de l'art (publications indexées par Crossref)", "",
+                 f"- Publications retenues : {len(refs)} (toutes avec DOI)."]
+        if by_year:
+            lines += ["", "| Année | Publications |", "|---|---|"] + [f"| {y} | {n} |" for y, n in sorted(by_year.items())]
+        if venues:
+            lines += ["", "Principales revues / conférences : " + "; ".join(f"{v} ({n})" for v, n in venues.most_common(5))]
+        if top:
+            lines += ["", "Publications les plus citées :"] + [f"- [{r['id']}] {r['title']} — {r.get('cited_by', 0)} citation(s)"
+                                                             for r in top]
+        lines += ["", "## Couverture des questions et lacunes", "", "| Question | Éléments trouvés |", "|---|---|"]
+        lines += [f"| {q} | {n} |" for q, n in coverage.items()]
+        findings = []
+        if refs:
+            years = sorted(by_year)
+            findings.append(f"{len(refs)} publication(s) scientifique(s) identifiée(s)"
+                            + (f", de {years[0]} à {years[-1]}" if years else "") + ".")
+        if gaps:
+            findings.append(f"{len(gaps)} question(s) sans élément probant dans les sources : à approfondir.")
+        return lines, {"findings": findings, "publications_by_year": dict(sorted(by_year.items())),
+                       "top_venues": venues.most_common(5), "most_cited": [r["id"] for r in top],
+                       "coverage": coverage, "gaps": gaps}
+
+    @staticmethod
+    def _evaluation(ctx, series: dict) -> tuple[list[str], dict]:
+        packages = ctx.inputs("implementation_package")
+        tests = packages[0][0].metadata_.get("tests_run") if packages else None
+        has_data = bool(series) or bool(tests and tests.get("executed"))
+        lines = ["", "## Évaluation expérimentale", ""]
+        findings = []
+        if tests and tests.get("executed"):
+            lines.append(f"- Tests exécutés en bac à sable : {tests['passed']} réussi(s) / {tests['total']} "
+                         f"({tests['failed']} échec(s)).")
+            findings.append(f"Tests du prototype : {tests['passed']}/{tests['total']} réussis (exécution réelle).")
+        if series:
+            lines.append(f"- {len(series)} série(s) de mesures fournies analysées (voir indicateurs).")
+        if not has_data:
+            lines.append("- Aucune donnée expérimentale ni code exécutable fourni : aucun résultat n'est rapporté.")
+            findings.append("Aucune donnée expérimentale disponible : les résultats restent à mesurer.")
+        return lines, {"findings": findings, "has_data": has_data, "tests_run": tests or {}}

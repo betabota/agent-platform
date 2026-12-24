@@ -55,6 +55,10 @@ class AgentContext:
         scope = rule.get("scope", "mission")
         if scope == "mission" and art.mission_id != self.mission.id:
             raise PolicyViolation("lecture hors mission refusée", code="cross_mission_read")
+        if scope == "approved_action" and self.task.kind != "execute_external":
+            scope = "mission"  # A7 internal technical work (implement) reads its own mission only
+        if scope == "mission" and art.mission_id != self.mission.id:
+            raise PolicyViolation("lecture hors mission refusée", code="cross_mission_read")
         if scope == "approved_action":
             ap = self.s.get(Approval, self.task.approval_id) if self.task.approval_id else None
             if ap is None or str(art.id) not in ap.artifact_ids:
