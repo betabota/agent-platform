@@ -159,3 +159,8 @@ def test_replan_after_g1_approval(client):
     g1b = only_pending(client, "G1")
     assert "evaluation" in keys(g1b) and any("evaluation" in c for c in g1b["subject"]["revision"]["changes"])
     assert detail(client, mid)["external_read_scope"] == {}
+    client.post(f"/api/v1/approvals/{g1b['id']}/decision", json={"decision": "approve"})
+    run(client)
+    research = [t for t in detail(client, mid)["tasks"] if t["step_key"] == "research"]
+    assert len(research) == 2 and all(t["status"] == "succeeded" for t in research)  # new round, no reuse
+    assert only_pending(client, "G2")

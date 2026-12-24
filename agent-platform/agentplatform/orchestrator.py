@@ -481,15 +481,20 @@ def _rework(s: Session, m: Mission, targets: list[str], *, feedback: Any, origin
         nt = create_task(s, m, agent=prev.assigned_agent, kind=prev.kind, title=f"{prev.title} (révision {n})",
                          payload={**{k: v for k, v in prev.payload.items() if k != "inputs"}, "feedback": feedback,
                                   "feedback_from": origin, "previous_artifacts": (prev.result or {}).get("output_artifacts", [])},
-                         depends_on=deps, step_key=key, rework_count=n, idem=f"{m.id}:{key}:r{n}")
+                         depends_on=deps, step_key=key, rework_count=n, idem=f"{m.id}:{_round(m)}:{key}:r{n}")
         new_ids[key] = nt.id
     vkey = next((k for k, st in steps.items() if st["agent"] == "A5"), "validation")
     create_task(s, m, agent="A5", kind="validate", title=f"Validation (révision {n})",
                 payload={"targets": targets, "criteria": steps.get(vkey, {}).get("payload", {}).get("criteria", {})},
-                depends_on=list(new_ids.values()), step_key=vkey, rework_count=n, idem=f"{m.id}:{vkey}:r{n}")
+                depends_on=list(new_ids.values()), step_key=vkey, rework_count=n, idem=f"{m.id}:{_round(m)}:{vkey}:r{n}")
     m.status, m.stage = MissionStatus.IN_PROGRESS.value, "production"
     audit.append(s, actor_id="M1", action="mission.rework", entity_type="mission", entity_id=m.id, mission_id=m.id,
                  after={"cycle": n, "origin": origin, "targets": targets})
+
+
+def _round(m: Mission) -> str:
+    n = m.spec.get("_plan_round", 0)
+    return f"p{n}" if n else "p"
 
 
 def materialize_plan(s: Session, m: Mission, plan: dict) -> list[Task]:
@@ -498,7 +503,7 @@ def materialize_plan(s: Session, m: Mission, plan: dict) -> list[Task]:
     for st in plan["steps"]:
         t = create_task(s, m, agent=st["agent"], kind=st["kind"], title=st.get("title", st["key"]),
                         payload=st.get("payload", {}), depends_on=[keys[d] for d in st.get("depends_on", [])],
-                        step_key=st["key"], idem=f"{m.id}:{st['key']}:r0")
+                        step_key=st["key"], idem=f"{m.id}:{_round(m)}:{st['key']}:r0")
         keys[st["key"]] = t.id
         out.append(t)
     return out
@@ -556,7 +561,7 @@ def _maybe_final_report(s: Session, m: Mission) -> None:
         return
     m.status, m.stage = MissionStatus.IN_PROGRESS.value, "reporting"
     create_task(s, m, agent="M1", kind="final_report", title="Rapport final de mission", payload={},
-                idem=f"{m.id}:final_report", priority="high")
+                idem=f"{m.id}:{_round(m)}:final_report", priority="high")
 
 
 def decide(s: Session, approval_id: uuid.UUID, *, decision: str, comment: str | None = None,
@@ -592,6 +597,7 @@ def _dispatch(s: Session, ap: Approval) -> None:
             m.external_read_scope = {**scope, "approved": True, "approval_id": str(ap.id)}
             m.budget = {**m.budget, "max_web_requests": scope.get("max_requests", m.budget.get("max_web_requests", 50))}
             m.status, m.stage = MissionStatus.IN_PROGRESS.value, "production"
+            m.spec = {**m.spec, "_plan_round": m.spec.get("_plan_round", 0) + 1}  # replans never reuse earlier tasks
             materialize_plan(s, m, plan)
             promote(s, m)
         else:
@@ -615,7 +621,7 @@ def _dispatch(s: Session, ap: Approval) -> None:
                 m.stage = "preparing_external"
                 create_task(s, m, agent="M1", kind="prepare_external_actions",
                             title="Préparer les actions externes", payload={"actions": plan["external_actions"]},
-                            idem=f"{m.id}:prepare_external", priority="high")
+                            idem=f"{m.id}:{_round(m)}:prepare_external", priority="high")
             else:
                 m.stage = "G3"
                 _maybe_final_report(s, m)
