@@ -373,12 +373,16 @@ class ManagerAgent(BaseAgent):
         previous = p.get("previous_plan")
         if previous:
             changes = diff_plans(previous, plan)
+            last_answer = (p.get("answers") or [{}])[-1].get("answer", "")
+            if not changes and re.search(r"m[êe]me plan|relancer|resoumettre|confirm", last_answer, re.I):
+                changes = ["Plan inchangé, resoumis à la demande explicite du propriétaire"]
             if not changes:
                 recognized = ", ".join(plan["profile"]) or "aucun"
                 raise NeedsInput(
                     "Le plan révisé serait identique au plan refusé : je ne le soumets pas une seconde fois. "
                     f"Besoins déjà pris en compte : {recognized}. Précise quelle étape, quel agent ou quel critère "
-                    "doit changer (ex. « ajouter des tests », « activer la recherche », « points de contrôle »).")
+                    "doit changer (ex. « ajouter des tests », « activer la recherche », « points de contrôle »), "
+                    "ou réponds « relancer le même plan » pour le resoumettre tel quel.")
             plan["revision"] = {"number": len(p.get("feedback_history", [])) or 1, "changes": changes,
                                 "unmet": unmet_requests(history), "feedback": history[-1] if history else ""}
         md = plan_markdown(ctx.mission.title, plan)

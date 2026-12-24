@@ -54,6 +54,12 @@ def test_unchanged_plan_is_not_resubmitted(client):
     run(client)
     g1b = only_pending(client, "G1")
     assert "checkpoint_research" in keys(g1b)
+    client.post(f"/api/v1/approvals/{g1b['id']}/decision", json={"decision": "reject", "comment": "Bof."})
+    run(client)
+    blocked = [t for t in detail(client, mid)["tasks"] if t["status"] == "blocked"]
+    client.post(f"/api/v1/tasks/{blocked[0]['id']}/answer", json={"answer": "Relancer le même plan."})
+    run(client)
+    assert "resoumis" in only_pending(client, "G1")["subject"]["revision"]["changes"][0]
 
 
 def test_research_scope_separates_domains_and_search():

@@ -398,7 +398,11 @@ def _on_succeeded(s: Session, m: Mission, t: Task) -> None:
         plan = r["plan"]
         validate_plan(plan)
         m.plan_artifact = uuid.UUID(r["output_artifacts"][0]) if r.get("output_artifacts") else None
-        m.spec = {**m.spec, "_plan": plan}
+        history = list(m.spec.get("_feedback_history", []))
+        for a in t.payload.get("answers", []):  # owner answers to M1 questions are feedback for later revisions
+            if a.get("answer") and all(h.get("comment") != a["answer"] for h in history):
+                history.append({"round": None, "comment": a["answer"], "origin": "answer"})
+        m.spec = {**m.spec, "_plan": plan, "_feedback_history": history}
         structural = {k: v for k, v in plan.items() if k not in ("revision", "profile")}
         subject = {"mission_id": str(m.id), "plan_hash": hash_obj(structural), "steps": plan["steps"],
                    "revision": plan.get("revision"),
