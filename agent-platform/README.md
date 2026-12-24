@@ -84,6 +84,7 @@ contrôle humains (M1 `checkpoint`), sections obligatoires et critères A5 mesur
 - Refus G1 : le commentaire est conservé dans `spec._feedback_history` ; le plan révisé contient `revision.changes`
   (différences structurelles) et `revision.unmet` (demandes impossibles et pourquoi).
 - Un plan identique au plan refusé n'est jamais resoumis : M1 pose une question au propriétaire.
+- `POST /api/v1/missions/{id}/replan` (bouton « Demander un nouveau plan à M1 ») : arrête le travail en attente et relance M1 avec ton retour ; nouvelle G1 obligatoire.
 - `plan_hash` ne porte que sur la structure du plan.
 - `spec.implementation = {"code": "...", "tests": "def test_...(): ..."}` : A7 exécute ces tests ; sans code, aucun
   résultat n'est revendiqué. `spec.data` : mesures réelles analysées par A3.

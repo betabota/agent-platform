@@ -101,10 +101,44 @@ def cancel_mission(s: Session, mission_id: uuid.UUID, actor: str = "owner") -> M
         t.status = TaskStatus.CANCELLED.value
     for ap in s.execute(select(Approval).where(Approval.mission_id == m.id,
                                                Approval.status == ApprovalStatus.PENDING.value)).scalars():
-        ap.status = ApprovalStatus.CANCELLED.value
+        ap.status, ap.decided_by, ap.decided_at = ApprovalStatus.CANCELLED.value, actor, utcnow()
     m.status = MissionStatus.CANCELLED.value
     audit.append(s, actor_id=actor, action="mission.cancelled", entity_type="mission", entity_id=m.id, mission_id=m.id)
     return m
+
+
+def replan_mission(s: Session, mission_id: uuid.UUID, feedback: str, actor: str = "owner") -> Task:
+    """Owner asks for a new plan mid-mission: stop pending work, keep history, M1 revises (new G1 required)."""
+    m = get_mission(s, mission_id)
+    if m.status in (MissionStatus.COMPLETED.value, MissionStatus.CANCELLED.value):
+        raise Conflict(f"mission {m.status}")
+    tasks = s.execute(select(Task).where(Task.mission_id == m.id)).scalars().all()
+    if any(t.status == TaskStatus.RUNNING.value for t in tasks):
+        raise Conflict("une tâche est en cours d'exécution : réessaie dans un instant")
+    if s.execute(select(ExternalAction).where(ExternalAction.mission_id == m.id,
+                                              ExternalAction.status.in_(["approved", "executing"]))).first():
+        raise Conflict("une action externe approuvée est en cours : impossible de replanifier")
+    for t in tasks:
+        if t.status in ("pending", "queued", "retry_wait", "blocked", "escalated", "awaiting_approval"):
+            t.status = TaskStatus.CANCELLED.value
+    for ap in s.execute(select(Approval).where(Approval.mission_id == m.id,
+                                               Approval.status == ApprovalStatus.PENDING.value)).scalars():
+        ap.status, ap.decided_by, ap.decided_at = ApprovalStatus.CANCELLED.value, actor, utcnow()
+    plan = m.spec.get("_plan", {})
+    n = 1 + sum(t.kind == "plan" for t in tasks)
+    history = [*m.spec.get("_feedback_history", []),
+               {"round": n - 1, "comment": feedback, "origin": "replan", "rejected_plan_hash": None}]
+    m.spec = {k: v for k, v in m.spec.items() if k != "_approved_deliverables"} | {"_feedback_history": history}
+    m.external_read_scope = {}
+    m.status, m.stage = MissionStatus.PLANNING.value, "planning"
+    t = create_task(s, m, agent="M1", kind="plan", title=f"Plan de mission (révision {n - 1})",
+                    payload={"brief": m.brief, "spec": {k: v for k, v in m.spec.items() if not k.startswith("_")},
+                             "feedback_history": history, "previous_plan": plan},
+                    step_key="plan", idem=f"{m.id}:plan:{n - 1}", priority="high")
+    audit.append(s, actor_id=actor, action="mission.replan_requested", entity_type="mission", entity_id=m.id,
+                 mission_id=m.id, after={"feedback": feedback})
+    promote(s, m)
+    return t
 
 
 # ---------------------------------------------------------------- tasks

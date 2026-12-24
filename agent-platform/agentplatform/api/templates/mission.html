@@ -4,7 +4,10 @@
 <p><span class="badge {{ 'ok' if m.status=='completed' else 'danger' if m.status in ('failed','cancelled') else 'info' }}">{{ m.status }}</span>
 <span class="badge">{{ m.stage }}</span>{% if auto_refresh %} <span class="hint">Les agents travaillent… (actualisation automatique)</span>{% endif %}</p>
 <p>{{ m.brief }}</p>
-{% if m.status not in ('completed','cancelled','failed') %}<form class="inline" method="post" action="/ui/missions/{{ m.id }}/cancel"><button class="red">Annuler la mission</button></form>{% endif %}</div>
+{% if m.status not in ('completed','cancelled','failed') %}<form class="inline" method="post" action="/ui/missions/{{ m.id }}/cancel"><button class="red">Annuler la mission</button></form>
+<details style="margin-top:.6rem"><summary>Demander un nouveau plan à M1</summary>
+<form method="post" action="/ui/missions/{{ m.id }}/replan"><p class="hint">Le travail en attente est arrêté, ton retour est transmis à M1, qui propose un plan révisé (nouvelle validation G1).</p>
+<textarea name="feedback" rows="3" required placeholder="Ce qui doit changer : étapes, agents, recherche, critères…"></textarea><p><button class="primary">Replanifier</button></p></form></details>{% endif %}</div>
 
 {% set pending = m.approvals | selectattr('status', 'equalto', 'pending') | list %}
 {% set waiting = m.tasks | selectattr('status', 'in', ['blocked', 'escalated']) | list %}

@@ -143,3 +143,19 @@ def test_academic_mission_full_workflow(client, websrv, monkeypatch):
         assert sec in text
     assert "10.9999/test.1.0" in text and "2/2" in text and d["usage"]["web_requests"] == len(calls) + 1
     assert "## Résultats et discussion" in text and "erreur_angle_deg" in text
+
+
+def test_replan_after_g1_approval(client):
+    mid = mission(client)
+    run(client)
+    g1 = only_pending(client, "G1")
+    client.post(f"/api/v1/approvals/{g1['id']}/decision", json={"decision": "approve"})
+    run(client)
+    assert only_pending(client, "G2")
+    r = client.post(f"/api/v1/missions/{mid}/replan", json={"answer": "Ajouter une phase de tests et d'évaluation."})
+    assert r.status_code == 200
+    assert not [a for a in client.get("/api/v1/approvals", params={"status": "pending"}).json() if a["gate"] == "G2"]
+    run(client)
+    g1b = only_pending(client, "G1")
+    assert "evaluation" in keys(g1b) and any("evaluation" in c for c in g1b["subject"]["revision"]["changes"])
+    assert detail(client, mid)["external_read_scope"] == {}

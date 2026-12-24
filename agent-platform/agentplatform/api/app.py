@@ -154,6 +154,10 @@ def create_app(init: bool = True) -> FastAPI:
     def cancel_mission(mid: uuid.UUID, s: Session = S, _: str = O):
         return row(orchestrator.cancel_mission(s, mid), *MISSION_F)
 
+    @app.post(f"{api}/missions/{{mid}}/replan")
+    def replan_mission(mid: uuid.UUID, body: AnswerIn, s: Session = S, _: str = O):
+        return row(orchestrator.replan_mission(s, mid, body.answer), *TASK_F)
+
     @app.post(f"{api}/missions/{{mid}}/pause")
     def pause_mission(mid: uuid.UUID, s: Session = S, _: str = O):
         orchestrator.get_mission(s, mid)
@@ -425,6 +429,11 @@ def create_app(init: bool = True) -> FastAPI:
     def ui_retry(tid: uuid.UUID, next: str = Form("/"), s: Session = S, _: str = O):
         orchestrator.retry_task(s, tid)
         return _back(next)
+
+    @app.post("/ui/missions/{mid}/replan")
+    def ui_replan(mid: uuid.UUID, feedback: str = Form(...), s: Session = S, _: str = O):
+        orchestrator.replan_mission(s, mid, feedback)
+        return RedirectResponse(f"/ui/missions/{mid}", status_code=303)
 
     @app.post("/ui/missions/{mid}/cancel")
     def ui_cancel(mid: uuid.UUID, s: Session = S, _: str = O):
