@@ -278,7 +278,7 @@ def diff_plans(old: dict | None, new: dict) -> list[str]:
         for field in sorted(set(pa) | set(pb)):
             if field in ("objective", "completion_criteria"):
                 continue
-            if pa.get(field) != pb.get(field):
+            if (pa.get(field) or None) != (pb.get(field) or None):
                 va, vb = pa.get(field), pb.get(field)
                 if isinstance(va, (list, dict)) or isinstance(vb, (list, dict)):
                     la = len(va or []) if not isinstance(va, bool) else va
@@ -288,7 +288,7 @@ def diff_plans(old: dict | None, new: dict) -> list[str]:
                     out.append(f"Étape {k} : {field} {va!r} → {vb!r}")
     so, sn = old.get("external_read_scope", {}), new.get("external_read_scope", {})
     for field in ("domains", "search", "open_web", "max_requests"):
-        if so.get(field) != sn.get(field):
+        if (so.get(field) or None) != (sn.get(field) or None):
             out.append(f"Périmètre externe : {field} {so.get(field)!r} → {sn.get(field)!r}")
     return out
 

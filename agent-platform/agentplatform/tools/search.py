@@ -114,7 +114,9 @@ def parse_crossref(payload: str) -> list[Reference]:
         authors = [" ".join(x for x in (a.get("given"), a.get("family")) if x) for a in w.get("author") or []]
         out.append(Reference(title=_strip(w["title"][0]), authors=[a for a in authors if a], year=year,
                              venue=_strip((w.get("container-title") or [""])[0]), doi=w["DOI"],
-                             url=f"https://doi.org/{w['DOI']}", abstract=_strip(w.get("abstract") or ""),
+                             url=f"https://doi.org/{w['DOI']}",
+                             abstract=re.sub(r"^\s*abstract\s*", "", re.sub(r"\s+", " ", _strip(w.get("abstract") or "")),
+                                             flags=re.I),
                              cited_by=int(w.get("is-referenced-by-count") or 0), kind=w.get("type", "")))
     return out
 

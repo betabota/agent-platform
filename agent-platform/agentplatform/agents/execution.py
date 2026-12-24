@@ -44,12 +44,34 @@ TECH = re.compile(r"\b(Python|MediaPipe|OpenCV|TensorFlow|PyTorch|Keras|scikit-l
                   r"Raspberry Pi|AWS|Azure|GCP|Firebase)\b", re.I)
 
 
+TRIGGER = re.compile(r"permettre|fonctionnalit|exigences? fonctionnel|(syst[èe]me|prototype|application|plateforme|"
+                     r"outil|logiciel) (devra|doit|permet)", re.I)
+
+
 def extract_requirements(brief: str, explicit: list) -> list[dict]:
-    items = [str(x) for x in explicit] or [m.group(1).strip().rstrip(".;") for line in brief.splitlines()
-                                            if (m := BULLET.match(line))]
+    """Functional requirements = bullet lists introduced by a requirement sentence (fallback: every bullet)."""
+    items, collecting = [str(x) for x in explicit], False
+    if not items:
+        for line in brief.splitlines():
+            m = BULLET.match(line)
+            if m and collecting:
+                items.append(m.group(1).strip().rstrip(".;"))
+            elif line.strip():
+                collecting = bool(TRIGGER.search(line) and line.rstrip().endswith(":"))
+        if not items:
+            items = [m.group(1).strip().rstrip(".;") for line in brief.splitlines() if (m := BULLET.match(line))]
     return [{"id": f"EX{i:02d}", "text": txt,
              "acceptance": f"« {txt[:80]} » démontré par un test automatisé ou une mesure sur données réelles, "
                            "résultat enregistré dans le dossier de tests."} for i, txt in enumerate(items[:40], 1)]
+
+
+def tech_stack(text: str) -> list[str]:
+    found: dict[str, str] = {}
+    for x in TECH.finditer(text):
+        name = x.group(0)
+        if name.lower() not in found or (found[name.lower()].islower() and not name.islower()):
+            found[name.lower()] = name
+    return sorted(found.values(), key=str.lower)
 
 
 class ExecutionAgent(BaseAgent):
@@ -102,7 +124,7 @@ class ExecutionAgent(BaseAgent):
         reqs = extract_requirements(m.brief, p.get("requirements") or [])
         design = [(a, txt) for a, txt in ctx.inputs("document")]
         corpus = m.brief + "\n" + "\n".join(txt for _, txt in design) + "\n" + json.dumps(m.spec.get("sources", {}))
-        stack = sorted({x.group(0) for x in TECH.finditer(corpus)}, key=str.lower)
+        stack = tech_stack(corpus)
         impl = p.get("implementation") or {}
         tests_run: dict = {"executed": False, "total": 0, "passed": 0, "failed": 0}
         if impl.get("code") and impl.get("tests"):

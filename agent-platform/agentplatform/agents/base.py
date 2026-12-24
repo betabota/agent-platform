@@ -74,7 +74,7 @@ def relevant(text: str, question: str, k: int = 3) -> list[str]:
     scored = []
     for sent in sentences(text):
         score = len(q & keywords(sent))
-        if score:
+        if score >= (2 if len(q) >= 4 else 1):
             score += sent.rstrip().endswith((".", "!", "?"))
             scored.append((score, -len(sent), sent))
     scored.sort(reverse=True)

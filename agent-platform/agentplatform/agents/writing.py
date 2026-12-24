@@ -218,8 +218,8 @@ class WritingAgent(BaseAgent):
 
     @staticmethod
     def _s_architecture(d):
-        from .execution import TECH
-        stack = d["impl"].get("stack") or sorted({x.group(0) for x in TECH.finditer(d["m"].brief)}, key=str.lower)
+        from .execution import tech_stack
+        stack = d["impl"].get("stack") or tech_stack(d["m"].brief)
         out = ["Proposition d'architecture (à valider par le propriétaire) :", "",
                "1. Acquisition des données (capteurs, caméra, saisie ou import).",
                "2. Traitement et analyse (algorithmes, modèles, calculs d'indicateurs).",

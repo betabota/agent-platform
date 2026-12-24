@@ -112,8 +112,9 @@ class ResearchAgent(BaseAgent):
             hits = []
             by_ref = {r["id"]: r for r in references}
             for sid in scholarly_hits.get(q, []):
-                abstract = sentences(by_ref[sid]["abstract"])
-                hits.append({"source": sid, "excerpt": (abstract[0] if abstract else by_ref[sid]["title"])[:400],
+                ref = by_ref[sid]
+                best = relevant(ref["abstract"], ref.get("query") or q, k=1) or sentences(ref["abstract"])[:1]
+                hits.append({"source": sid, "excerpt": (best[0] if best else ref["title"])[:400],
                              "reference": True})
             for sid, text in corpus:
                 if sid in by_ref:
